@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="sk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dielňa · Zákazky a cenové ponuky</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <div class="brand">
+          <svg aria-hidden="true" viewBox="0 0 42 39" width="39">
+            <path
+              fill="currentColor"
+              d="M1 1h19a19 19 0 1 1 0 37H1V27h20a8 8 0 0 0 0-16H1zM1 15h18v8H1z"
+            /></svg
+          >Dielňa
+        </div>
+        <span id="mode"></span>
+        <button id="export" class="extra"></button>
+        <button id="quit" class="extra"></button>
+      </header>
+      <section class="toolbar">
+        <div>
+          <h1></h1>
+          <p id="subtitle"></p>
+        </div>
+        <button id="new" class="hot"></button>
+      </section>
+      <div class="ledger">
+        <aside>
+          <div class="find">
+            <input type="search" id="search" aria-label="Hľadať" /><select id="stage"></select>
+          </div>
+          <div id="list"></div>
+        </aside>
+        <article id="detail"></article>
+      </div>
+      <footer><span id="hint"></span><button id="refresh"></button></footer>
+      <div role="status" id="notice" hidden></div>
+      <dialog id="edit">
+        <form id="job">
+          <div class="bar">
+            <h2 id="modal-title"></h2>
+            <button type="button" class="ghost" id="close" aria-label="Zavrieť">×</button>
+          </div>
+          <div id="fields"></div>
+          <div class="line-head">
+            <h3></h3>
+            <button type="button" id="add"></button>
+          </div>
+          <div id="rows"></div>
+          <div class="line-head">
+            <label id="rebate"
+              ><span></span
+              ><input id="discount" type="number" step="1" min="0" max="100" required /></label
+            ><b id="total"></b>
+          </div>
+          <label id="note"><span></span><textarea rows="2" maxlength="600"></textarea></label>
+          <div class="bar end">
+            <p id="error" role="alert"></p>
+            <button class="hot" id="save"></button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="confirm">
+        <h2></h2>
+        <p></p>
+        <div class="bar end">
+          <button id="cancel"></button><button class="hot" id="ok"></button>
+        </div>
+      </dialog>
+    </main>
+    <script src="./app.js"></script>
+  </body>
+</html>

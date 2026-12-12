@@ -1,0 +1,246 @@
+"""Job costing and workflow. Only this module owns the SQLite schema."""
+
+import csv
+import sqlite3
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
+from io import StringIO
+from pathlib import Path
+
+STAGES = ("draft", "approved", "work", "done", "paid")
+UNITS = ("ks", "h", "m", "m²", "km", "bal.")
+FIELDS = {"client", "title", "due", "lines", "discount", "note", "supplier"}
+
+
+class Invalid(ValueError):
+    """The request cannot represent a valid job."""
+
+
+class Conflict(Invalid):
+    """Another tab has already saved a newer revision."""
+
+
+def string(value, limit, required=True):
+    if not isinstance(value, str) or len(value) > limit:
+        raise Invalid("Dĺžka textu presahuje povolený rozsah.")
+    clean = value.strip()
+    if any(ord(c) < 32 and c != "\n" for c in clean):
+        raise Invalid("Neplatný znak.")
+    if required and not clean:
+        raise Invalid("Vyplň všetky povinné polia.")
+    return clean
+
+
+def integer(value, low, high):
+    if type(value) is not int or not low <= value <= high:
+        raise Invalid("Neplatná suma alebo množstvo.")
+    return value
+
+
+def validate(data):
+    if not isinstance(data, dict) or set(data) != FIELDS:
+        raise Invalid("Skontroluj údaje zákazky.")
+    try:
+        due = date.fromisoformat(string(data["due"], 10)).isoformat()
+    except (ValueError, TypeError) as exc:
+        raise Invalid("Vyber platný termín.") from exc
+    if data["due"] != due:
+        raise Invalid("Dátum musí mať formát RRRR-MM-DD.")
+    lines = data["lines"]
+    if not isinstance(lines, list) or not 1 <= len(lines) <= 60:
+        raise Invalid("Ponuka potrebuje aspoň jednu a najviac 60 položiek.")
+    items = []
+    for line in lines:
+        if not isinstance(line, dict) or set(line) != {"name", "unit", "qty", "price"}:
+            raise Invalid("Neplatná položka.")
+        if line["unit"] not in UNITS:
+            raise Invalid("Neznáma jednotka.")
+        items.append(
+            {
+                "name": string(line["name"], 110),
+                "unit": line["unit"],
+                "qty": integer(line["qty"], 1, 1_000_000),
+                "price": integer(line["price"], 0, 10_000_000),
+            }
+        )
+    return {
+        "client": string(data["client"], 90),
+        "supplier": string(data["supplier"], 90),
+        "title": string(data["title"], 110),
+        "note": string(data["note"], 600, False),
+        "due": due,
+        "lines": items,
+        "discount": integer(data["discount"], 0, 100),
+    }
+
+
+def cost(item):
+    # Quantity uses hundredths of a unit. Round each charge half-up to a cent.
+    return (item["qty"] * item["price"] + 50) // 100
+
+
+def totals(job):
+    gross = sum(cost(item) for item in job["lines"])
+    saving = (gross * job["discount"] + 50) // 100
+    return {"gross": gross, "saving": saving, "total": gross - saving}
+
+
+def utc():
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def init(path):
+    Path(path).parent.mkdir(exist_ok=True, parents=True)
+    with session(path, True) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS jobs (
+            id INTEGER PRIMARY KEY,
+            revision INTEGER NOT NULL CHECK (revision > 0),
+            title TEXT NOT NULL, client TEXT NOT NULL, supplier TEXT NOT NULL,
+            due TEXT NOT NULL, note TEXT NOT NULL, discount INTEGER NOT NULL CHECK (discount BETWEEN 0 AND 100),
+            stage INTEGER NOT NULL CHECK (stage BETWEEN 0 AND 4)
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS items (
+            job_id INTEGER NOT NULL REFERENCES jobs(id), pos INTEGER NOT NULL,
+            name TEXT NOT NULL, unit TEXT NOT NULL, qty INTEGER NOT NULL CHECK(qty>0),
+            price INTEGER NOT NULL CHECK(price>=0), PRIMARY KEY(job_id,pos)
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS history (
+            job_id INTEGER NOT NULL REFERENCES jobs(id), revision INTEGER NOT NULL,
+            event TEXT NOT NULL, time TEXT NOT NULL, cents INTEGER NOT NULL,
+            PRIMARY KEY(job_id,revision)
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS jobs_due ON jobs(due)")
+
+
+@contextmanager
+def session(path, write=False):
+    db = sqlite3.connect(path, timeout=6, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    try:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def load(db, job_id):
+    row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        raise LookupError("Zákazka neexistuje.")
+    job = dict(row)
+    job["lines"] = [
+        dict(x)
+        for x in db.execute(
+            "SELECT name,unit,qty,price FROM items WHERE job_id=? ORDER BY pos",
+            (job_id,),
+        )
+    ]
+    job["events"] = [
+        dict(x)
+        for x in db.execute(
+            "SELECT revision,event,time,cents FROM history WHERE job_id=? ORDER BY revision DESC",
+            (job_id,),
+        )
+    ]
+    job.update(totals(job))
+    return job
+
+
+def fetch(path, job_id):
+    with session(path) as db:
+        return load(db, job_id)
+
+
+def all_jobs(path):
+    with session(path) as db:
+        return [
+            load(db, row[0])
+            for row in db.execute("SELECT id FROM jobs ORDER BY due,id")
+        ]
+
+
+def apply(path, request):
+    if not isinstance(request, dict) or set(request) != {"op", "id", "revision", "job"}:
+        raise Invalid("Neplatný príkaz.")
+    op = request["op"]
+    job_id = integer(request["id"], 0, 2_147_483_647)
+    revision = integer(request["revision"], 0, 2_147_483_647)
+    if op not in ("save", "advance", "back"):
+        raise Invalid("Neplatná zmena.")
+    with session(path, True) as db:
+        if job_id:
+            current = load(db, job_id)
+            if revision != current["revision"]:
+                raise Conflict("Iné okno už zákazku upravilo. Obnov údaje.")
+        elif op != "save" or revision:
+            raise Invalid("Chýba zákazka.")
+        if op == "save":
+            record = validate(request["job"])
+            if not job_id:
+                cur = db.execute(
+                    """INSERT INTO jobs
+                    (revision,title,client,supplier,due,note,discount,stage)
+                    VALUES (1,:title,:client,:supplier,:due,:note,:discount,0)""",
+                    record,
+                )
+                job_id = cur.lastrowid
+            else:
+                if current["stage"] != 0:
+                    raise Invalid("Na úpravu ceny vráť zákazku do ponuky.")
+                db.execute(
+                    """UPDATE jobs SET revision=revision+1,title=:title,client=:client,
+                    supplier=:supplier,due=:due,note=:note,discount=:discount WHERE id=:id""",
+                    {**record, "id": job_id},
+                )
+                db.execute("DELETE FROM items WHERE job_id=?", (job_id,))
+            for pos, item in enumerate(record["lines"]):
+                db.execute(
+                    """INSERT INTO items(job_id,pos,name,unit,qty,price)
+                    VALUES (:id,:pos,:name,:unit,:qty,:price)""",
+                    {**item, "pos": pos, "id": job_id},
+                )
+            event = "create" if not revision else "edit"
+        else:
+            if request["job"] is not None:
+                raise Invalid("Zmena stavu nemôže meniť cenu.")
+            stage = current["stage"] + (1 if op == "advance" else -1)
+            if not 0 <= stage < len(STAGES):
+                raise Invalid("Stav sa už nedá posunúť.")
+            db.execute(
+                "UPDATE jobs SET revision=revision+1,stage=? WHERE id=?",
+                (stage, job_id),
+            )
+            event = STAGES[stage]
+        record = load(db, job_id)
+        db.execute(
+            "INSERT INTO history VALUES (?,?,?,?,?)",
+            (job_id, record["revision"], event, utc(), record["total"]),
+        )
+        return load(db, job_id)
+
+
+def report_csv(records):
+    def safe(cell):
+        text = str(cell).replace("\n", " ")
+        return "'" + text if text.lstrip().startswith(("=", "@", "+", "-")) else text
+
+    output = StringIO(newline="")
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(["id", "job", "client", "due", "stage", "euro_cents"])
+    for row in records:
+        writer.writerow(
+            [
+                row["id"],
+                safe(row["title"]),
+                safe(row["client"]),
+                row["due"],
+                STAGES[row["stage"]],
+                row["total"],
+            ]
+        )
+    return output.getvalue().encode("utf-8-sig")

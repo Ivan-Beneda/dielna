@@ -1,0 +1,21 @@
+Dielňa   |   Zákazky a cenové ponuky
+
+Rozbaľ celý priečinok na zapisovateľné miesto a spusti Dielna.exe.
+Otvorí sa lokálna stránka. Prvé spustenie vytvorí prázdnu databázu.
+Počas práce nechaj okno programu otvorené. Použi Ukončiť v hornej lište.
+Vypnutie programu zachová všetky uložené zákazky.
+
+1. Vyplň zákazku, dodávateľa a plánovaný termín.
+2. Pridaj položky. Množstvo môže mať dve desatinné miesta.
+   Cena je konečná suma za jednotku v eurách podľa tvojho zadania.
+3. Ulož ponuku. Tlačidlom Ponuka PDF stiahneš dokument.
+4. Po dohode posúvaj zákazku od schválenia po úhradu.
+   Pri zmene ceny ju najprv vráť do ponuky tlačidlom Krok späť.
+
+PDF slúži ako cenová ponuka. Program nevystavuje faktúry a nespracúva platby.
+Export CSV obsahuje sumy v centoch a slúži na prehľad.
+Na zálohu po ukončení skopíruj celý priečinok data na bezpečné miesto.
+Súbor data/dielna.sqlite3 obsahuje zadané údaje bez šifrovania.
+Pri aktualizácii programu si zachovaj pôvodný priečinok data.
+
+Program používa IBM Plex Sans od IBM. Licencia SIL OFL je priložená v súboroch aplikácie.
