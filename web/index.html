@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dielňa · Zákazky a cenové ponuky</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -27,52 +27,98 @@
           <h1></h1>
           <p id="subtitle"></p>
         </div>
-        <button id="new" class="hot"></button>
+        <div class="top-tools">
+          <button type="button" id="prepare">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4z M8 5V2h8v3 M7 11l1.5 1.5 3-4 M13 11h4M7 17l1.5 1.5 3-4 M13 17h4"/></svg>
+            <span></span>
+          </button>
+          <button id="new" class="hot"></button>
+        </div>
       </section>
+      <nav id="agenda"></nav>
       <div class="ledger">
         <aside>
           <div class="find">
             <input type="search" id="search" aria-label="Hľadať" /><select id="stage"></select>
           </div>
+          <div id="mobile-jobs">
+            <button type="button" id="prior-job">‹</button>
+            <select id="quick"></select>
+            <button type="button" id="next-job">›</button>
+          </div>
           <div id="list"></div>
+          <p id="count" role="status"></p>
         </aside>
-        <article id="detail"></article>
+        <article id="detail" tabindex="-1"></article>
       </div>
       <footer><span id="hint"></span><button id="refresh"></button></footer>
       <div role="status" id="notice" hidden></div>
-      <dialog id="edit">
-        <form id="job">
+      <dialog id="edit" aria-labelledby="modal-title">
+        <form id="job" novalidate>
           <div class="bar">
             <h2 id="modal-title"></h2>
             <button type="button" class="ghost" id="close" aria-label="Zavrieť">×</button>
           </div>
+          <p id="explain"></p>
+          <div id="errors" role="alert" tabindex="-1" hidden></div>
           <div id="fields"></div>
           <div class="line-head">
             <h3></h3>
-            <button type="button" id="add"></button>
+            <div class="line-tools">
+              <select id="reuse"></select>
+              <button type="button" id="add"></button>
+            </div>
           </div>
           <div id="rows"></div>
-          <div class="line-head">
+          <div class="line-head pricing">
             <label id="rebate"
               ><span></span
               ><input id="discount" type="number" step="1" min="0" max="100" required /></label
-            ><b id="total"></b>
+            ><span id="savings"></span><b id="total"></b>
           </div>
           <label id="note"><span></span><textarea rows="2" maxlength="600"></textarea></label>
           <div class="bar end">
             <p id="error" role="alert"></p>
+            <button type="button" id="keep-copy" hidden></button>
             <button class="hot" id="save"></button>
           </div>
         </form>
       </dialog>
-      <dialog id="confirm">
-        <h2></h2>
-        <p></p>
+      <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-body"></p>
         <div class="bar end">
-          <button id="cancel"></button><button class="hot" id="ok"></button>
+          <button id="cancel" autofocus></button><button class="hot" id="ok"></button>
+        </div>
+      </dialog>
+      <dialog id="prep" aria-labelledby="prep-title">
+        <div class="bar">
+          <h2 id="prep-title"></h2>
+          <button type="button" id="close-prep" class="ghost">×</button>
+        </div>
+        <p id="prep-hint"></p>
+        <div id="prep-body">
+          <section aria-labelledby="prep-select">
+            <h3 id="prep-select"></h3>
+            <div id="prep-tools">
+              <button id="sel-all"></button>
+              <button id="sel-week"></button>
+              <button id="sel-none"></button>
+            </div>
+            <div id="prep-jobs"></div>
+          </section>
+          <section aria-labelledby="prep-summary">
+            <div role="status"><h3 id="prep-summary"></h3></div>
+            <div id="prep-lines"></div>
+          </section>
+        </div>
+        <div class="bar end">
+          <p id="prep-error" role="alert"></p>
+          <button id="prep-csv"></button>
+          <button id="prep-print" class="hot"></button>
         </div>
       </dialog>
     </main>
-    <script src="./app.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

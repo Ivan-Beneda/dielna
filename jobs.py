@@ -2,6 +2,7 @@
 
 import csv
 import sqlite3
+import unicodedata
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from io import StringIO
@@ -224,11 +225,68 @@ def apply(path, request):
         return load(db, job_id)
 
 
-def report_csv(records):
-    def safe(cell):
-        text = str(cell).replace("\n", " ")
-        return "'" + text if text.lstrip().startswith(("=", "@", "+", "-")) else text
+def safe_cell(cell):
+    text = str(cell).replace("\r", " ").replace("\n", " ")
+    return "'" + text if text.lstrip().startswith(("=", "@", "+", "-")) else text
 
+
+def preparation(path, request):
+    """Read approved work in a single snapshot, without copying customer fields."""
+    if not isinstance(request, dict) or set(request) != {"jobs"}:
+        raise Invalid("Vyber zákazky na prípravu.")
+    chosen = request["jobs"]
+    if not isinstance(chosen, list) or not chosen:
+        raise Invalid("Vyber aspoň jednu zákazku.")
+    seen = set()
+    grouped = {}
+    with session(path) as db:
+        for record in chosen:
+            if not isinstance(record, dict) or set(record) != {"id", "revision"}:
+                raise Invalid("Neplatný výber zákazky.")
+            key = integer(record["id"], 1, 2_147_483_647)
+            version = integer(record["revision"], 1, 2_147_483_647)
+            if key in seen:
+                raise Invalid("Zákazka sa vo výbere opakuje.")
+            seen.add(key)
+            head = db.execute(
+                "SELECT revision,stage FROM jobs WHERE id=?", (key,)
+            ).fetchone()
+            if not head or head["revision"] != version or head["stage"] not in (1, 2):
+                raise Conflict("Zákazky sa zmenili. Obnov údaje a skontroluj výber.")
+            for line in db.execute(
+                "SELECT name,unit,qty FROM items WHERE job_id=? ORDER BY pos", (key,)
+            ):
+                # Keep case and accents. A distinct unit always means a distinct row.
+                name = unicodedata.normalize("NFC", " ".join(line["name"].split()))
+                unit = line["unit"]
+                group = {"h": "hours", "km": "travel"}.get(unit, "items")
+                item = grouped.setdefault(
+                    (name, unit),
+                    {"group": group, "name": name, "unit": unit, "qty": 0, "jobs": {}},
+                )
+                item["qty"] += line["qty"]
+                item["jobs"][key] = version
+    return list(grouped.values())
+
+
+def preparation_csv(path, request):
+    rows = preparation(path, request)
+    output = StringIO(newline="")
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(["group", "item", "unit", "quantity", "job_revisions"])
+    for row in rows:
+        number = row["qty"]
+        writer.writerow([
+            row["group"],
+            safe_cell(row["name"]),
+            row["unit"],
+            f"{number // 100},{number % 100:02d}",
+            " | ".join(f"Z-{key:04d} v{rev}" for key, rev in row["jobs"].items()),
+        ])
+    return output.getvalue().encode("utf-8-sig")
+
+
+def report_csv(records):
     output = StringIO(newline="")
     writer = csv.writer(output, delimiter=";")
     writer.writerow(["id", "job", "client", "due", "stage", "euro_cents"])
@@ -236,8 +294,8 @@ def report_csv(records):
         writer.writerow(
             [
                 row["id"],
-                safe(row["title"]),
-                safe(row["client"]),
+                safe_cell(row["title"]),
+                safe_cell(row["client"]),
                 row["due"],
                 STAGES[row["stage"]],
                 row["total"],

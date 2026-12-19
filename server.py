@@ -9,6 +9,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import jobs
 import quote
@@ -18,6 +19,8 @@ WEB = ROOT / "web"
 FILES = {
     "/": ("index.html", "text/html;charset=utf-8"),
     "/app.js": ("app.js", "text/javascript;charset=utf-8"),
+    "/workshop.js": ("workshop.js", "text/javascript;charset=utf-8"),
+    "/mark.svg": ("mark.svg", "image/svg+xml"),
     "/style.css": ("style.css", "text/css;charset=utf-8"),
     "/fonts/IBMPlexSans-Regular.ttf": ("fonts/IBMPlexSans-Regular.ttf", "font/ttf"),
     "/fonts/IBMPlexSans-SemiBold.ttf": ("fonts/IBMPlexSans-SemiBold.ttf", "font/ttf"),
@@ -74,9 +77,14 @@ class LocalHandler(BaseHTTPRequestHandler):
                     "text/csv;charset=utf-8",
                     "dielna.csv",
                 )
-            match = re.fullmatch(r"/api/jobs/([1-9][0-9]{0,8})/quote.pdf", path)
+            match = re.fullmatch(r"/api/jobs/([1-9][0-9]{0,9})/quote\.pdf", path)
             if match:
                 job = jobs.fetch(self.server.db, int(match.group(1)))
+                query = parse_qs(self.path.partition("?")[2], keep_blank_values=True)
+                if "revision" in query and query["revision"] != [str(job["revision"])]:
+                    return self.send(
+                        409, {"error": "Ponuka sa zmenila. Obnov údaje pred exportom."}
+                    )
                 return self.send(
                     200,
                     quote.build(job),
@@ -97,13 +105,20 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "Cudzí pôvod požiadavky."})
         if self.headers.get_content_type() != "application/json":
             return self.send(415, {"error": "Očakávam JSON."})
-        if self.path not in ("/api/jobs", "/api/quit"):
+        if self.path not in ("/api/jobs", "/api/quit", "/api/preparation.csv"):
             return self.send(404, {"error": "Neznáma adresa."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 65536:
                 return self.send(413, {"error": "Zmenši ponuku."})
             payload = json.loads(self.rfile.read(size))
+            if self.path == "/api/preparation.csv":
+                return self.send(
+                    200,
+                    jobs.preparation_csv(self.server.db, payload),
+                    "text/csv;charset=utf-8",
+                    "dielna-priprava.csv",
+                )
             if self.path == "/api/quit":
                 if payload != {"close": True}:
                     return self.send(400, {"error": "Neplatný príkaz."})
@@ -133,6 +148,7 @@ def serve(path, port=0):
 
 def main():
     parser = argparse.ArgumentParser(description="Dielňa | Zákazky a cenové ponuky")
+    parser.add_argument("--version", action="version", version="Dielna 1.1.0")
     parser.add_argument("--port", default=0, type=int)
     folder = Path(sys.executable).parent if getattr(sys, "frozen", False) else ROOT
     parser.add_argument("--data-dir", type=Path, default=folder / "data")
@@ -141,6 +157,7 @@ def main():
     with serve(args.data_dir / "dielna.sqlite3", args.port) as http:
         url = "http://" + http.local_host + "/"
         print("Dielna   " + url, flush=True)
+        print("Version 1.1.0", flush=True)
         print("Close using the button in the browser or Ctrl+C.", flush=True)
         if not args.no_browser:
             webbrowser.open(url)

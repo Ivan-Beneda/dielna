@@ -62,7 +62,10 @@ def _build(job):
     w = doc.width - 12
     ref = f"CP-{job['id']:04d} / {job['revision']:02d}"
 
-    def para(text, size=10, bold=False, ink=INK, align=0):
+    def line_text(value):
+        return " ".join(value.split())
+
+    def para(text, size=10, bold=False, ink=INK, align=0, follow=False):
         style = ParagraphStyle(
             "p",
             fontName="PlexBold" if bold else "Plex",
@@ -71,19 +74,37 @@ def _build(job):
             textColor=colors.HexColor(ink),
             alignment=align,
             splitLongWords=True,
+            keepWithNext=follow,
         )
         return Paragraph(escape(text).replace("\n", "<br/>"), style)
 
     def layout(canvas, _doc):
         canvas.saveState()
+        canvas.saveState()
+        canvas.translate(50, A4[1] - 32)
+        canvas.scale(0.52, -0.52)
+        mark = canvas.beginPath()
+        mark.moveTo(1, 1)
+        mark.lineTo(20, 1)
+        mark.curveTo(45, 1, 45, 38, 20, 38)
+        mark.lineTo(1, 38)
+        mark.lineTo(1, 27)
+        mark.lineTo(21, 27)
+        mark.curveTo(31, 27, 31, 11, 21, 11)
+        mark.lineTo(1, 11)
+        mark.close()
+        canvas.setFillColor(colors.HexColor(ACCENT))
+        canvas.drawPath(mark, stroke=0, fill=1)
+        canvas.rect(1, 15, 17, 8, stroke=0, fill=1)
+        canvas.restoreState()
         canvas.setFillColor(colors.HexColor(INK))
         canvas.setFont("PlexBold", 16)
-        canvas.drawString(50, A4[1] - 49, "Cenová ponuka")
+        canvas.drawString(78, A4[1] - 48, "Cenová ponuka")
         canvas.setFont("PlexBold", 11)
-        canvas.drawRightString(A4[0] - 50, A4[1] - 48, ref)
-        canvas.setStrokeColor(colors.HexColor(ACCENT))
-        canvas.setLineWidth(1.7)
-        canvas.line(50, A4[1] - 60, A4[0] - 50, A4[1] - 60)
+        canvas.drawRightString(A4[0] - 50, A4[1] - 47, ref)
+        canvas.setStrokeColor(colors.HexColor(INK))
+        canvas.setLineWidth(1.1)
+        canvas.line(50, A4[1] - 62, A4[0] - 50, A4[1] - 62)
         canvas.setStrokeColor(colors.HexColor(LINE))
         canvas.setLineWidth(0.7)
         canvas.line(50, 52, A4[0] - 50, 52)
@@ -91,9 +112,9 @@ def _build(job):
         canvas.drawString(
             50,
             35,
-            "Dielňa    /    Cenová ponuka    /    " + stamp(date.today().isoformat()),
+            "Dielňa    /    " + ref + "    /    Dátum exportu " + stamp(date.today().isoformat()),
         )
-        canvas.drawRightString(A4[0] - 50, 35, str(canvas.getPageNumber()))
+        canvas.drawRightString(A4[0] - 50, 35, "Strana " + str(canvas.getPageNumber()))
         canvas.restoreState()
 
     def table(data, widths, head=False):
@@ -115,10 +136,10 @@ def _build(job):
         items.setStyle(TableStyle(rules))
         return items
 
-    story = [para(job["title"], 23, True), Spacer(1, 16)]
+    story = [para(line_text(job["title"]), 21, True), Spacer(1, 14)]
     fields = [
-        ("Dodávateľ", job["supplier"]),
-        ("Odberateľ", job["client"]),
+        ("Dodávateľ", line_text(job["supplier"])),
+        ("Odberateľ", line_text(job["client"])),
         ("Plánovaný termín", stamp(job["due"])),
     ]
     story += [
@@ -128,32 +149,63 @@ def _build(job):
         ),
         Spacer(1, 24),
     ]
-    labels = ["Práca a materiál", "Množstvo", "Cena za MJ", "Spolu"]
+    labels = ["Č.", "Práca a materiál", "Množstvo", "Cena za MJ", "Spolu"]
     data = [
-        [para(x, 9, True, "#FFFFFF", 0 if i == 0 else 2) for i, x in enumerate(labels)]
+        [para(x, 9, True, "#FFFFFF", 0 if i < 2 else 2) for i, x in enumerate(labels)]
     ]
-    for item in job["lines"]:
+    for index, item in enumerate(job["lines"], 1):
         data.append(
             [
-                para(item["name"]),
+                para(f"{index:02}", 9, False, "#52695E"),
+                para(line_text(item["name"])),
                 para(qty(item["qty"]) + " " + item["unit"], 9, align=2),
                 para(money(item["price"]), 9, align=2),
                 para(money(cost(item)), 9, True, align=2),
             ]
         )
-    story += [table(data, [w - 289, 82, 92, 115], True), Spacer(1, 14)]
+    items = table(data, [32, w - 309, 79, 87, 111], True)
+    items.setStyle(TableStyle([
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8F9F5")])
+    ]))
+    story += [items, Spacer(1, 15)]
+    breakdown_rows = []
+    for label, unit in (("Práca", "h"), ("Doprava", "km"), ("Ostatné položky", "")):
+        group = [entry for entry in job["lines"]
+                 if (entry["unit"] if entry["unit"] in ("h", "km") else "") == unit]
+        if group:
+            number = qty(sum(entry["qty"] for entry in group)) + " " + unit
+            title = label + (" (" + number + ")" if unit else "")
+            amount = money(sum(cost(entry) for entry in group))
+            breakdown_rows.append([para(title, 9), para(amount, 9, align=2)])
+    groups = Table(
+        breakdown_rows, colWidths=[w * 0.455 - 122, 98], hAlign="LEFT"
+    )
+    groups.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]))
+    breakdown = [para("Rozpis pred zľavou", 10, True), Spacer(1, 5), groups]
     summary = [
-        [para("Medzisúčet"), para(money(job["gross"]), align=2)],
-        [
-            para("Zľava " + str(job["discount"]) + " %"),
-            para("− " + money(job["saving"]), align=2),
-        ],
-        [para("Cena spolu", 14, True), para(money(job["total"]), 14, True, align=2)],
+        [breakdown, para("Medzisúčet", 10),
+         para(money(job["gross"]), 10, align=2)],
+        ["", para("Zľava " + str(job["discount"]) + " %", 10),
+         para(("- " if job["saving"] else "") + money(job["saving"]), 10, align=2)],
+        ["", para("Cena spolu", 13, True), para(money(job["total"]), 13, True, align=2)],
     ]
+    amounts = table(summary, [w * 0.455, w * 0.205, w * 0.34])
+    amounts.setStyle(TableStyle([
+        ("SPAN", (0, 0), (0, -1)),
+        ("BACKGROUND", (0, 0), (0, -1), colors.white),
+        ("BACKGROUND", (1, -1), (-1, -1), colors.HexColor("#E2EEE6")),
+        ("LINEABOVE", (1, -1), (-1, -1), 1.1, colors.HexColor(INK)),
+    ]))
     story += [
         KeepTogether(
             [
-                table(summary, [w * 0.60, w * 0.40]),
+                amounts,
                 Spacer(1, 12),
                 para(
                     "Sumy sú uvedené v eurách podľa zadaných cien. Táto ponuka neslúži ako faktúra.",
@@ -166,8 +218,7 @@ def _build(job):
         story.extend(
             [
                 Spacer(1, 20),
-                para("Poznámka k ponuke", 11, True),
-                Spacer(1, 5),
+                para("Poznámka k ponuke", 11, True, follow=True),
                 para(job["note"], 10),
             ]
         )

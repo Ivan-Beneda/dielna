@@ -1,4 +1,4 @@
-Dielňa   |   Zákazky a cenové ponuky
+Dielňa 1.1.0   |   Zákazky a cenové ponuky   |   Windows x64
 
 Rozbaľ celý priečinok na zapisovateľné miesto a spusti Dielna.exe.
 Otvorí sa lokálna stránka. Prvé spustenie vytvorí prázdnu databázu.
@@ -12,10 +12,21 @@ Vypnutie programu zachová všetky uložené zákazky.
 4. Po dohode posúvaj zákazku od schválenia po úhradu.
    Pri zmene ceny ju najprv vráť do ponuky tlačidlom Krok späť.
 
+5. Príprava práce spojí rovnaké položky schválených a rozpracovaných zákaziek.
+   Vyber zákazky, skontroluj názvy a jednotky. Práca v hodinách a doprava
+   v kilometroch sa uvádzajú oddelene. Súpis možno vytlačiť alebo uložiť do CSV.
+   Značky sa vytlačia, pri zmene výberu sa vynulujú. Do databázy sa neukladajú.
+6. V rozpracovanej ponuke môžeš pridať položku z predošlej ponuky.
+   Ak sa zákazka zmení v inom okne, pred exportom skontroluj poslednú verziu.
+
 PDF slúži ako cenová ponuka. Program nevystavuje faktúry a nespracúva platby.
-Export CSV obsahuje sumy v centoch a slúži na prehľad.
+Hlavný export CSV obsahuje sumy v centoch. Súpis práce obsahuje množstvá,
+jednotky, názvy položiek a čísla zákaziek s verziou, bez samostatného poľa
+odberateľa a cien. Pred zdieľaním skontroluj aj samotné názvy položiek.
 Na zálohu po ukončení skopíruj celý priečinok data na bezpečné miesto.
 Súbor data/dielna.sqlite3 obsahuje zadané údaje bez šifrovania.
-Pri aktualizácii programu si zachovaj pôvodný priečinok data.
+Pri aktualizácii ponechaj pôvodný priečinok na mieste. Pred prvým spustením
+novej verzie skopíruj zálohovaný priečinok data vedľa nového Dielna.exe.
+Neprepisuj existujúcu databázu s inými zákazkami.
 
 Program používa IBM Plex Sans od IBM. Licencia SIL OFL je priložená v súboroch aplikácie.

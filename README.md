@@ -6,6 +6,16 @@ A local job book for small workshops. Build a quote, track the work, export an i
 
 ![A local job and quote manager for tradespeople with Python, SQLite and PDF export](docs/preview.webp)
 
+## Dielňa 1.1.0 pre Windows x64
+
+[Príprava práce](docs/prep.webp) · [Výpočty, súkromie, zdroje a testy](docs/verification.md) · [Návod pre Windows](START.txt)
+
+V zozname zapni **Do 7 dní**. Filter ukáže schválené a rozpracované zákazky s termínom od dneška do šiesteho nasledujúceho dňa vrátane. Po termíne sú samostatne. Pri hľadaní materiálu môžeš napísať aj `skarovka` bez diakritiky.
+
+V **Príprave práce** vyber zákazky. Zhodné názvy s rovnakou jednotkou sa spočítajú. Hodiny a kilometre sú oddelené. Výstup môžeš vytlačiť aj so značkami pri pripravených položkách. Zaškrtnutia sa pri zmene výberu vynulujú. Súpis CSV obsahuje množstvá, jednotky a odkazy na verzie zákaziek. Pred ďalším zdieľaním skontroluj samotné popisy položiek.
+
+Tlačidlo **Použiť položky** pripraví nový návrh s položkami a dodávateľom pôvodnej ponuky. Odberateľa vyber nanovo. Poznámku a zľavu treba doplniť osobitne. Jednotlivú položku možno prevziať aj počas úpravy ponuky. Výber nastaví množstvo na jednu jednotku a zachová zobrazenú cenu.
+
 ## Try it
 
 1. [Download the Windows ZIP](https://github.com/Ivan-Beneda/dielna/releases/latest), extract the whole folder into a writable location and open `Dielna.exe`. The console displays the local address. No account is needed.
@@ -36,7 +46,7 @@ python -m venv .venv
 
 Append `?lang=en` to the address for English. The default port is random if omitted. Pass `--no-browser` to print the URL and `--data-dir` to choose another folder for the database.
 
-Build a Windows directory with `python -m pip install pyinstaller==6.22.3` in the same environment and `./build.ps1 -Python .venv/Scripts/python.exe`. The tests cover concurrent updates, locking an approved quote, invalid lines, status transitions, duplicate requests, CSV formula prefixes, origin checks, and multi-page PDF output.
+Build on x64 Windows with `.venv/Scripts/python -m pip install pyinstaller==6.22.3` in the same environment and `./build.ps1 -Python .venv/Scripts/python.exe`. The build writes a fresh `dist/release-1.1.0/` directory, a ZIP and a companion SHA-256 file. Choose a new path with `-Output` to avoid reusing an existing folder. The executable is unsigned. The tests cover concurrent updates, locking an approved quote, invalid lines, status transitions, duplicate requests, CSV formula prefixes, origin checks, and multi-page PDF output.
 
 ## Scope
 
