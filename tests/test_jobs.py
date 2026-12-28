@@ -119,3 +119,87 @@ class JobTests(unittest.TestCase):
         data = jobs.report_csv(jobs.all_jobs(self.db)).decode("utf-8-sig")
         self.assertIn(";'=3+4;", data)
         self.assertIn(";draft;278", data)
+
+    def test_variant_is_independent_and_requires_the_displayed_source(self):
+        jobs.apply(self.db, self.create)
+        source = jobs.apply(self.db, {"op": "advance", "id": 1, "revision": 1, "job": None})
+        draft = deepcopy(self.job)
+        draft.update(title="Police B", discount=0, note="Matný náter")
+        draft["lines"][0]["qty"] = 200
+        proposal = {"op": "variant", "id": 1, "revision": 2, "job": draft}
+        saved = jobs.apply(self.db, proposal)
+        self.assertEqual((saved["id"], saved["revision"], saved["stage"]), (2, 1, 0))
+        self.assertEqual(saved["total"], 398)
+        self.assertEqual(saved["events"][0]["event"], "create")
+        self.assertEqual(jobs.fetch(self.db, 1), source)
+        for key in ("supplier", "client"):
+            with self.assertRaises(jobs.Invalid):
+                jobs.apply(self.db, {**proposal, "job": {**draft, key: "Iný"}})
+        with self.assertRaises(jobs.Invalid):
+            jobs.apply(self.db, {**proposal, "id": 0, "revision": 0})
+        jobs.apply(self.db, {"op": "advance", "id": 1, "revision": 2, "job": None})
+        with self.assertRaises(jobs.Conflict):
+            jobs.apply(self.db, proposal)
+        self.assertEqual(len(jobs.all_jobs(self.db)), 2)
+        self.assertEqual(jobs.fetch(self.db, 2), saved)
+
+    def test_handover_requires_each_displayed_item_once_and_keeps_only_the_event(self):
+        job = {**self.job, "lines": [self.item, {**self.item, "unit": "h"}]}
+        jobs.apply(self.db, {**self.create, "job": job})
+        command = {"op": "handover", "id": 1, "revision": 1, "job": {"checked": [1, 0]}}
+        for rev in (1, 2):
+            with self.assertRaises(jobs.Invalid):
+                jobs.apply(self.db, {**command, "revision": rev})
+            jobs.apply(self.db, {"op": "advance", "id": 1, "revision": rev, "job": None})
+        command["revision"] = 3
+        before = jobs.fetch(self.db, 1)
+        for value in (None, {}, {"checked": [0], "extra": 1}, {"checked": [0, 0]},
+                      {"checked": [1, True]}, {"checked": [0, 2]}, {"checked": [1]},
+                      {"checked": []}, {"checked": "ok"}, {"checked": [-1, 0]}):
+            with self.assertRaises(jobs.Invalid):
+                jobs.apply(self.db, {**command, "job": value})
+        self.assertEqual(jobs.fetch(self.db, 1), before)
+        done = jobs.apply(self.db, command)
+        self.assertEqual(done["stage"], 3)
+        self.assertEqual(done["revision"], 4)
+        self.assertEqual(done["events"][0]["event"], "done")
+        self.assertEqual(done["lines"], before["lines"])
+        self.assertEqual(done["total"], before["total"])
+        self.assertNotIn("checked", str(done))
+        with self.assertRaises(jobs.Conflict):
+            jobs.apply(self.db, command)
+
+    def test_only_one_of_many_tabs_can_finish_the_same_revision(self):
+        jobs.apply(self.db, self.create)
+        for rev in (1, 2):
+            jobs.apply(self.db, {"op": "advance", "id": 1, "revision": rev, "job": None})
+        command = {"op": "handover", "id": 1, "revision": 3, "job": {"checked": [0]}}
+
+        def complete(_):
+            try:
+                jobs.apply(self.db, command)
+                return True
+            except jobs.Conflict:
+                return False
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            self.assertEqual(sum(pool.map(complete, range(16))), 1)
+        result = jobs.fetch(self.db, 1)
+        self.assertEqual(result["stage"], 3)
+        self.assertEqual(len(result["events"]), 4)
+
+    def test_field_copy_excludes_parties_rates_discounts_and_free_notes(self):
+        jobs.apply(self.db, self.create)
+        jobs.apply(self.db, {"op": "advance", "id": 1, "revision": 1, "job": None})
+        req = {"id": 1, "revision": 2, "kind": "work", "lang": "en", "checked": [0]}
+        packet, marks = jobs.print_packet(self.db, req)
+        self.assertEqual(set(packet), {"id", "revision", "title", "due", "lines"})
+        self.assertEqual(set(packet["lines"][0]), {"name", "unit", "qty"})
+        self.assertEqual(marks, {0})
+        with self.assertRaises(jobs.Invalid):
+            jobs.print_packet(self.db, {**req, "kind": "handover"})
+        jobs.apply(self.db, {"op": "advance", "id": 1, "revision": 2, "job": None})
+        with self.assertRaises(jobs.Conflict):
+            jobs.print_packet(self.db, req)
+        doc, _ = jobs.print_packet(self.db, {**req, "revision": 3, "kind": "handover"})
+        self.assertEqual(set(doc) - set(packet), {"client", "supplier"})

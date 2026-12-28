@@ -74,3 +74,48 @@ export function catalogue(orders) {
   }
   return [...used.values()];
 }
+
+// Lines have no stable identity across quotes. Reserve exact duplicates before
+// pairing edited occurrences, never matching across units, case or accents.
+export function compareQuotes(source, alternative) {
+  const pools = new Map(), paired = new Map();
+  const keyOf = line => JSON.stringify([groupName(line.name), line.unit]);
+  alternative.lines.forEach((line, i) => {
+    const key = keyOf(line);
+    if (!pools.has(key)) pools.set(key, []);
+    pools.get(key).push(i);
+  });
+  const criteria = [
+    (a, b) => a.price === b.price && a.qty === b.qty,
+    (a, b) => a.price === b.price,
+    (a, b) => a.qty === b.qty,
+    () => true,
+  ];
+  for (const match of criteria) {
+    source.lines.forEach((line, i) => {
+      if (paired.has(i)) return;
+      const candidates = pools.get(keyOf(line));
+      if (!candidates?.length) return;
+      const idx = candidates.findIndex(k => match(line, alternative.lines[k]));
+      if (idx !== -1) paired.set(i, candidates.splice(idx, 1)[0]);
+    });
+  }
+  const combined = (a, b) => ({
+    a, b,
+    kind: !a ? 'added' : !b ? 'removed' : criteria[0](a, b) ? 'same' : 'edited',
+    delta: (b ? calc(b) : 0) - (a ? calc(a) : 0),
+  });
+  const rows = source.lines.map((line, i) => combined(line, alternative.lines[paired.get(i)] ?? null));
+  const used = new Set(paired.values());
+  alternative.lines.forEach((line, i) => {
+    if (!used.has(i)) rows.push(combined(null, line));
+  });
+  const a = cost(source), b = cost(alternative);
+  return {
+    rows, a, b,
+    gross: b.gross - a.gross,
+    saving: b.saving - a.saving,
+    total: b.total - a.total,
+    changed: rows.filter(row => row.kind !== 'same').length,
+  };
+}

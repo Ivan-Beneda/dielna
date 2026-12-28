@@ -85,11 +85,15 @@ class LocalHandler(BaseHTTPRequestHandler):
                     return self.send(
                         409, {"error": "Ponuka sa zmenila. Obnov údaje pred exportom."}
                     )
+                language = query.get("lang", ["sk"])
+                if language not in (["sk"], ["en"]) or set(query) - {"revision", "lang"}:
+                    return self.send(400, {"error": "Skontroluj jazyk a verziu."})
+                prefix = "quote" if language == ["en"] else "ponuka"
                 return self.send(
                     200,
-                    quote.build(job),
+                    quote.build(job, lang=language[0]),
                     "application/pdf",
-                    f"ponuka-{job['id']:04d}-v{job['revision']}.pdf",
+                    f"{prefix}-{job['id']:04d}-v{job['revision']}.pdf",
                 )
             return self.send(404, {"error": "Neznáma adresa."})
         except LookupError:
@@ -105,13 +109,27 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "Cudzí pôvod požiadavky."})
         if self.headers.get_content_type() != "application/json":
             return self.send(415, {"error": "Očakávam JSON."})
-        if self.path not in ("/api/jobs", "/api/quit", "/api/preparation.csv"):
+        if self.path not in ("/api/jobs", "/api/quit", "/api/preparation.csv",
+                             "/api/check", "/api/sheet.pdf"):
             return self.send(404, {"error": "Neznáma adresa."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 65536:
                 return self.send(413, {"error": "Zmenši ponuku."})
             payload = json.loads(self.rfile.read(size))
+            if self.path == "/api/check":
+                jobs.check_snapshot(self.server.db, payload)
+                return self.send(200, {"ok": True})
+            if self.path == "/api/sheet.pdf":
+                record, checked = jobs.print_packet(self.server.db, payload)
+                kind, lang = payload["kind"], payload["lang"]
+                prefix = kind if lang == "en" else {"work": "pracovny-list", "handover": "preberaci-list"}[kind]
+                return self.send(
+                    200,
+                    quote.build(record, lang=lang, kind=kind, checked=checked),
+                    "application/pdf",
+                    f"{prefix}-{record['id']:04d}-v{record['revision']}.pdf",
+                )
             if self.path == "/api/preparation.csv":
                 return self.send(
                     200,
@@ -148,7 +166,7 @@ def serve(path, port=0):
 
 def main():
     parser = argparse.ArgumentParser(description="Dielňa | Zákazky a cenové ponuky")
-    parser.add_argument("--version", action="version", version="Dielna 1.1.0")
+    parser.add_argument("--version", action="version", version="Dielna 1.2.0")
     parser.add_argument("--port", default=0, type=int)
     folder = Path(sys.executable).parent if getattr(sys, "frozen", False) else ROOT
     parser.add_argument("--data-dir", type=Path, default=folder / "data")
@@ -157,7 +175,7 @@ def main():
     with serve(args.data_dir / "dielna.sqlite3", args.port) as http:
         url = "http://" + http.local_host + "/"
         print("Dielna   " + url, flush=True)
-        print("Version 1.1.0", flush=True)
+        print("Version 1.2.0", flush=True)
         print("Close using the button in the browser or Ctrl+C.", flush=True)
         if not args.no_browser:
             webbrowser.open(url)

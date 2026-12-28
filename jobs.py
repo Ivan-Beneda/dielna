@@ -165,13 +165,71 @@ def all_jobs(path):
         ]
 
 
+def checked_lines(value, count, complete=False):
+    """Validate a temporary checklist without storing its contents."""
+    if not isinstance(value, list) or len(value) > count:
+        raise Invalid("Skontroluj označené položky.")
+    selected = {integer(i, 0, count - 1) for i in value}
+    if len(selected) != len(value) or (complete and len(selected) != count):
+        raise Invalid("Každú položku potvrď práve raz.")
+    return selected
+
+
+def check_snapshot(path, request):
+    """Validate the displayed revisions together before printing a combined view."""
+    if not isinstance(request, dict) or set(request) != {"jobs"}:
+        raise Invalid("Skontroluj výber zákaziek.")
+    records = request["jobs"]
+    if not isinstance(records, list) or not records:
+        raise Invalid("Vyber zákazky.")
+    seen = set()
+    with session(path) as db:
+        for record in records:
+            if not isinstance(record, dict) or set(record) != {"id", "revision"}:
+                raise Invalid("Skontroluj čísla a verzie.")
+            key = integer(record["id"], 1, 2_147_483_647)
+            version = integer(record["revision"], 1, 2_147_483_647)
+            if key in seen:
+                raise Invalid("Zákazka sa vo výbere opakuje.")
+            seen.add(key)
+            row = db.execute("SELECT revision FROM jobs WHERE id=?", (key,)).fetchone()
+            if not row or row["revision"] != version:
+                raise Conflict("Zákazky sa zmenili. Obnov údaje a skontroluj výber.")
+
+
+def print_packet(path, request):
+    """Load one coherent version. A work copy excludes parties, rates and notes."""
+    if not isinstance(request, dict) or set(request) != {"id", "revision", "kind", "lang", "checked"}:
+        raise Invalid("Neplatný list.")
+    key = integer(request["id"], 1, 2_147_483_647)
+    version = integer(request["revision"], 1, 2_147_483_647)
+    kind = request["kind"]
+    if kind not in ("work", "handover") or request["lang"] not in ("sk", "en"):
+        raise Invalid("Skontroluj druh a jazyk listu.")
+    current = fetch(path, key)
+    if current["revision"] != version:
+        raise Conflict("Zákazka sa zmenila. Obnov údaje pred tlačou.")
+    if current["stage"] < (2 if kind == "handover" else 1):
+        raise Invalid("Tento list ešte nie je dostupný.")
+    marks = checked_lines(request["checked"], len(current["lines"]))
+    fields = ["id", "revision", "title", "due"]
+    if kind == "handover":
+        fields.extend(("client", "supplier"))
+    packet = {field: current[field] for field in fields}
+    packet["lines"] = [
+        {field: row[field] for field in ("name", "unit", "qty")}
+        for row in current["lines"]
+    ]
+    return packet, marks
+
+
 def apply(path, request):
     if not isinstance(request, dict) or set(request) != {"op", "id", "revision", "job"}:
         raise Invalid("Neplatný príkaz.")
     op = request["op"]
     job_id = integer(request["id"], 0, 2_147_483_647)
     revision = integer(request["revision"], 0, 2_147_483_647)
-    if op not in ("save", "advance", "back"):
+    if op not in ("save", "advance", "back", "variant", "handover"):
         raise Invalid("Neplatná zmena.")
     with session(path, True) as db:
         if job_id:
@@ -180,8 +238,13 @@ def apply(path, request):
                 raise Conflict("Iné okno už zákazku upravilo. Obnov údaje.")
         elif op != "save" or revision:
             raise Invalid("Chýba zákazka.")
-        if op == "save":
+        if op in ("save", "variant"):
             record = validate(request["job"])
+            if op == "variant":
+                # Never rewrite the source or encode a parent reference in the note.
+                if any(record[key] != current[key] for key in ("supplier", "client")):
+                    raise Invalid("Variant musí mať rovnakého dodávateľa a odberateľa.")
+                job_id, revision = 0, 0
             if not job_id:
                 cur = db.execute(
                     """INSERT INTO jobs
@@ -207,9 +270,14 @@ def apply(path, request):
                 )
             event = "create" if not revision else "edit"
         else:
-            if request["job"] is not None:
+            if op == "handover":
+                payload = request["job"]
+                if current["stage"] != 2 or not isinstance(payload, dict) or set(payload) != {"checked"}:
+                    raise Invalid("Odovzdať môžeš iba rozpracovanú zákazku.")
+                checked_lines(payload["checked"], len(current["lines"]), complete=True)
+            elif request["job"] is not None:
                 raise Invalid("Zmena stavu nemôže meniť cenu.")
-            stage = current["stage"] + (1 if op == "advance" else -1)
+            stage = current["stage"] + (-1 if op == "back" else 1)
             if not 0 <= stage < len(STAGES):
                 raise Invalid("Stav sa už nedá posunúť.")
             db.execute(

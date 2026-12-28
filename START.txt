@@ -1,32 +1,66 @@
-Dielňa 1.1.0   |   Zákazky a cenové ponuky   |   Windows x64
+Dielňa 1.2.0   |   Zákazky a cenové ponuky   |   Windows x64
 
 Rozbaľ celý priečinok na zapisovateľné miesto a spusti Dielna.exe.
 Otvorí sa lokálna stránka. Prvé spustenie vytvorí prázdnu databázu.
 Počas práce nechaj okno programu otvorené. Použi Ukončiť v hornej lište.
-Vypnutie programu zachová všetky uložené zákazky.
+Vypnutie programu zachová všetky uložené zákazky. Tlačidlom EN zmeníš jazyk.
 
-1. Vyplň zákazku, dodávateľa a plánovaný termín.
-2. Pridaj položky. Množstvo môže mať dve desatinné miesta.
-   Cena je konečná suma za jednotku v eurách podľa tvojho zadania.
-3. Ulož ponuku. Tlačidlom Ponuka PDF stiahneš dokument.
-4. Po dohode posúvaj zákazku od schválenia po úhradu.
-   Pri zmene ceny ju najprv vráť do ponuky tlačidlom Krok späť.
-
-5. Príprava práce spojí rovnaké položky schválených a rozpracovaných zákaziek.
+1. Vyplň zákazku, dodávateľa a plánovaný termín. Pridaj položky.
+   Množstvo aj cenu v eurách zadávaj najviac na dve desatinné miesta.
+   Ulož ponuku. Tlačidlom Ponuka PDF stiahneš dokument.
+2. Vo Verziách vytvor nový variant s rovnakým odberateľom a dodávateľom.
+   Skontroluj zľavu, poznámku, položky a rozdiel voči pôvodnej ponuke.
+   Uložený variant má vlastné číslo. Schváľ len dohodnutý návrh.
+   História uchováva sumy, časy a úkony. Staré položky z nej neobnovíš.
+   Pri zmene ceny existujúcu zákazku najprv vráť do ponuky krokom späť.
+3. Príprava práce spojí rovnaké položky schválených a rozpracovaných zákaziek.
    Vyber zákazky, skontroluj názvy a jednotky. Práca v hodinách a doprava
    v kilometroch sa uvádzajú oddelene. Súpis možno vytlačiť alebo uložiť do CSV.
-   Značky sa vytlačia, pri zmene výberu sa vynulujú. Do databázy sa neukladajú.
-6. V rozpracovanej ponuke môžeš pridať položku z predošlej ponuky.
-   Ak sa zákazka zmení v inom okne, pred exportom skontroluj poslednú verziu.
+   Značky sa vytlačia, pri zmene výberu sa vynulujú.
+4. Odovzdanie sprístupní po schválení pracovný list bez cien a odberateľa.
+   Začatím práce sa otvorí kontrola položiek a preberací list s oboma stranami.
+   List si pred dokončením stiahni a vytlač. Podpisy doplň na papieri.
+   Kontrolné značky patria k jednej karte a jednej verzii zákazky.
+   Pri opätovnom načítaní stránky alebo zmene verzie sa vynulujú.
+5. Dokonči zákazku a po zaplatení ju označ ako uhradenú. Ak v inom okne
+   prebehla zmena, obnov údaje a výber pred ďalším spracovaním skontroluj.
 
-PDF slúži ako cenová ponuka. Program nevystavuje faktúry a nespracúva platby.
-Hlavný export CSV obsahuje sumy v centoch. Súpis práce obsahuje množstvá,
-jednotky, názvy položiek a čísla zákaziek s verziou, bez samostatného poľa
-odberateľa a cien. Pred zdieľaním skontroluj aj samotné názvy položiek.
-Na zálohu po ukončení skopíruj celý priečinok data na bezpečné miesto.
+Program nevystavuje faktúry a nespracúva platby. Hlavný export CSV obsahuje
+odberateľa a sumy v centoch. Súpis práce obsahuje množstvá, jednotky, názvy
+položiek a čísla zákaziek s verziou, bez samostatného poľa odberateľa a cien.
+Pred zdieľaním skontroluj aj samotné názvy zákaziek a položiek. Pri tlači
+z prehliadača vypni jeho hlavičky a päty, ak nechceš uviesť lokálnu adresu.
+
+Po ukončení skopíruj na zálohu celý priečinok data na bezpečné miesto.
 Súbor data/dielna.sqlite3 obsahuje zadané údaje bez šifrovania.
 Pri aktualizácii ponechaj pôvodný priečinok na mieste. Pred prvým spustením
 novej verzie skopíruj zálohovaný priečinok data vedľa nového Dielna.exe.
 Neprepisuj existujúcu databázu s inými zákazkami.
 
-Program používa IBM Plex Sans od IBM. Licencia SIL OFL je priložená v súboroch aplikácie.
+English   |   Job ledger and price quotes
+
+Extract the entire folder in a writable location. Run Dielna.exe, keep the
+console open and select EN in the browser. The first run creates an empty
+local database. Use Quit to stop the service when finished.
+
+1. Create a quote with a customer, supplier, due date and items. Enter
+   quantities and euro rates with up to two decimals. Save and use Quote PDF.
+2. Under Versions create an independent variant for the same two parties.
+   Review the note, discount and price difference. Approve only the offer
+   agreed with the customer. To edit an existing price go back to Quote.
+   History stores totals, times and actions. Earlier lines cannot be restored.
+3. Work preparation groups quantities by item and unit for approved jobs
+   and work in progress. Print the list or download a CSV. Ticks are temporary.
+4. Under Handover download a work sheet after approval. Start the job to
+   check each item and download a handover form. Print before confirming.
+   Sign on paper. Ticks reset on reload or revision change. Mark the job
+   as done and record payment when received. Refresh if another tab edits it.
+
+The program does not issue invoices or process payments. Job CSV includes
+customers and amounts in cents. Check all free text before sharing a file.
+For browser prints turn off headers and footers to hide the local address.
+Back up the whole data folder after quitting. The SQLite file is unencrypted.
+When upgrading, preserve the original folder. Copy your backup beside
+the new Dielna.exe before first launch. Never overwrite another job book.
+
+IBM Plex Sans by IBM   |   SIL Open Font License in _internal/web/fonts/LICENSE.txt

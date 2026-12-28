@@ -146,3 +146,53 @@ class ServiceTests(unittest.TestCase):
         self.call("/api/jobs", {"op": "back", "id": 2, "revision": 2, "job": None})
         self.assertEqual(self.call(path, {"jobs": selected})[0], 409)
         self.assertEqual(self.call(path, {"jobs": [{"id": 2, "revision": 3}]})[0], 409)
+
+    def test_checked_packet_print_and_combined_revision_check(self):
+        self.call("/api/jobs", {"op": "save", "id": 0, "revision": 0, "job": self.job})
+        self.call("/api/jobs", {"op": "advance", "id": 1, "revision": 1, "job": None})
+        variant = {"op": "variant", "id": 1, "revision": 2, "job": {**self.job, "title": "B"}}
+        self.assertEqual(self.call("/api/jobs", variant)[0], 200)
+        selection = [{"id": 1, "revision": 2}, {"id": 2, "revision": 1}]
+        self.assertEqual(self.call("/api/check", {"jobs": selection}), (200, b'{"ok": true}'))
+        for invalid in [[], [selection[0]] * 2, [{"id": False, "revision": 1}], [None]]:
+            self.assertEqual(self.call("/api/check", {"jobs": invalid})[0], 400)
+        for lang in ("sk", "en"):
+            query = "/api/jobs/1/quote.pdf?revision=2&lang=" + lang
+            self.assertEqual(self.call(query)[1][:4], b"%PDF")
+            self.assertEqual(self.call(query + "&lang=en")[0], 400)
+        self.assertEqual(self.call("/api/jobs/1/quote.pdf?lang=de")[0], 400)
+        req = {"id": 1, "revision": 2, "kind": "work", "lang": "sk", "checked": [0]}
+        before = self.call("/api/jobs")[1]
+        endpoint = "/api/sheet.pdf"
+        for changes in ({"checked": [True]}, {"checked": [-1]}, {"checked": [0, 0]},
+                        {"checked": [1]}, {"lang": "xx"}, {"kind": "invoice"}, {"extra": 42}):
+            self.assertEqual(self.call(endpoint, {**req, **changes})[0], 400)
+        self.assertEqual(self.call(endpoint, req, {"Origin": "https://example.invalid"})[0], 403)
+        self.assertEqual(self.call(endpoint, req)[1][:4], b"%PDF")
+        self.assertEqual(self.call("/api/jobs")[1], before)
+        self.call("/api/jobs", {"op": "advance", "id": 1, "revision": 2, "job": None})
+        self.assertEqual(self.call(endpoint, req)[0], 409)
+        self.assertEqual(self.call("/api/jobs", variant)[0], 409)
+        self.assertEqual(self.call("/api/check", {"jobs": selection})[0], 409)
+        req.update(revision=3, kind="handover")
+        for lang in ("sk", "en"):
+            self.assertEqual(self.call(endpoint, {**req, "lang": lang})[1][:4], b"%PDF")
+        done = {"op": "handover", "id": 1, "revision": 3, "job": {"checked": [0]}}
+        self.assertEqual(self.call("/api/jobs", done)[0], 200)
+        self.assertEqual(self.call("/api/jobs", done)[0], 409)
+        self.assertEqual(self.call(endpoint, req)[0], 409)
+        self.assertEqual(self.call(endpoint, {**req, "revision": 4})[1][:4], b"%PDF")
+
+    def test_long_work_and_handover_pdfs_are_paginated_in_both_languages(self):
+        self.job["lines"] *= 60
+        self.call("/api/jobs", {"op": "save", "id": 0, "revision": 0, "job": self.job})
+        for rev in (1, 2):
+            self.call("/api/jobs", {"op": "advance", "id": 1, "revision": rev, "job": None})
+        for lang in ("sk", "en"):
+            for kind in ("work", "handover"):
+                status, pdf = self.call("/api/sheet.pdf", {
+                    "id": 1, "revision": 3, "lang": lang, "kind": kind, "checked": list(range(0, 60, 2)),
+                })
+                self.assertEqual(status, 200)
+                self.assertGreaterEqual(pdf.count(b"/Type /Page\n"), 3)
+                self.assertIn(b"%%EOF", pdf)
